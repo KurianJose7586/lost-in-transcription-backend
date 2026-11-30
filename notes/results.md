@@ -4,7 +4,7 @@ Newest first. Every number here can be rebuilt with `atlas-eval` from the raw tr
 
 ## Omnilingual in float16, 30 Nov 2026
 
-**Setup.** `runners/kaggle_fp16.sh` on a Kaggle T4: Omnilingual LLM 3B v2 in float16 on 100 M0 clips, the first ten of each district (2,177 reference words). `runners/compare.py` scored the clips against M0's bfloat16 transcripts (`results/m0/omnilingual.jsonl`).
+**Setup.** `runners/kaggle_fp16.sh` on a Kaggle T4: Omnilingual LLM 3B v2 in float16 on 100 M0 clips, the first ten of each district (2,177 reference words). `runners/compare.py` scored the clips against M0's bfloat16 transcripts (`results/m0/omnilingual.jsonl`). The float16 transcripts are in `runs/fp16/omnilingual.jsonl`, outside git.
 
 | | WER | Seconds per clip |
 |---|---|---|
@@ -13,8 +13,8 @@ Newest first. Every number here can be rebuilt with `atlas-eval` from the raw tr
 
 **Findings:**
 
-- 87 of the 100 transcripts are identical. The gap is about 7 word errors, spread over the 13 clips that differ.
-- No clip shows float16 breaking down. Overflow would show up as garbage or empty output and a jump in WER, not 0.3 points.
+- 87 of the 100 transcripts are identical. On the 13 that differ, float16 makes 64 word errors and bfloat16 59. float16 does better on 4 of them, worse on 7, and the same on 2.
+- Every difference is a word or two: है against हैं, और against ओर, a leading और, a doubled को, one name spelt another way. One poorly recognised Rohtak clip differs in four words, and both versions are wrong there. Nothing looks like float16 breaking down, which would show as garbage or empty output.
 - Some of the 13 differences may not come from the dtype at all. M0 batched these clips with different neighbours, and padding changes the arithmetic. A bfloat16 rerun of the same 100 clips would measure that; it wasn't run.
 - float16 is 5–8 times faster. M1 Hindi (13,877 clips) needs about 6 T4-hours of Omnilingual rather than 27–46, so Whisper (about 17 hours) becomes the slowest model.
 - **Caveat.** Comparing M1's Omnilingual numbers with M0's or the benchmark's (both bfloat16) mixes in this difference of about 0.3 points. Within M1, every district is in float16, so the map isn't affected.

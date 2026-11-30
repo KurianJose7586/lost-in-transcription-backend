@@ -2,6 +2,23 @@
 
 Newest first. Every number here can be rebuilt with `atlas-eval` from the raw transcripts. Those live outside git, in `runs/`, until a round is frozen.
 
+## Omnilingual in float16, 30 Nov 2026
+
+**Setup.** `runners/kaggle_fp16.sh` on a Kaggle T4: Omnilingual LLM 3B v2 in float16 on 100 M0 clips, the first ten of each district (2,177 reference words). `runners/compare.py` scored the clips against M0's bfloat16 transcripts (`results/m0/omnilingual.jsonl`).
+
+| | WER | Seconds per clip |
+|---|---|---|
+| bfloat16 (M0) | 17.2% | 7–12 |
+| float16 | 17.5% | 1.5 |
+
+**Findings:**
+
+- 87 of the 100 transcripts are identical. The gap is about 7 word errors, spread over the 13 clips that differ.
+- No clip shows float16 breaking down. Overflow would show up as garbage or empty output and a jump in WER, not 0.3 points.
+- Some of the 13 differences may not come from the dtype at all. M0 batched these clips with different neighbours, and padding changes the arithmetic. A bfloat16 rerun of the same 100 clips would measure that; it wasn't run.
+- float16 is 5–8 times faster. M1 Hindi (13,877 clips) needs about 6 T4-hours of Omnilingual rather than 27–46, so Whisper (about 17 hours) becomes the slowest model.
+- **Caveat.** Comparing M1's Omnilingual numbers with M0's or the benchmark's (both bfloat16) mixes in this difference of about 0.3 points. Within M1, every district is in float16, so the map isn't affected.
+
 ## Vaani-Benchmark-V1.0, 24 Nov 2026: the held-out contamination check (Hindi)
 
 **Setup.** The Hindi set of `ARTPARK-IISc/Vaani-Benchmark-V1.0`: 5,050 segments from 1,062 speakers in 102 districts, 10.9 hours, none 40 s or longer. Each segment has three independent transcriptions. The set was published after IndicConformer and is in neither Vaani repository. The three M0 models ran with M0's settings on Kaggle (`runners/kaggle_bench.sh`), and `data/benchmark.py score` scored them in two ways:

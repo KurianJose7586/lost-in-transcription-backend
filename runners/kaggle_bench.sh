@@ -5,7 +5,7 @@
 # with the account whose token is the notebook's HF_TOKEN secret. Set the notebook up as in
 # runners/kaggle_m0.sh (accelerator "GPU T4 x2"), with one cell ending:
 #
-#   !cd ost-in-translation-backend && git pull -q && bash runners/kaggle_bench.sh
+#   !cd lost-in-transcription-backend && git pull -q && bash runners/kaggle_bench.sh
 #
 # Then Save Version > Save & Run All. Omnilingual takes about 12 seconds a segment on a T4, more
 # than one 12-hour Kaggle run, so the models stop after HOURS (default 10) and the run scores and

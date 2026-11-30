@@ -14,15 +14,22 @@ import os
 import sys
 
 
-def finished(path):
-    """Drop a half-written last line from OUT and return the ids it already holds."""
+def finished(path, model=None):
+    """Drop a half-written last line from OUT and return the ids it already holds.
+
+    Given MODEL, stop if OUT holds another model's transcripts, so a resumed run can't
+    mix two models in one file (Omnilingual's float16 and bfloat16, say).
+    """
     if not os.path.exists(path):
         return set()
     with open(path, encoding="utf-8") as f:
         lines = [line for line in f if line.endswith("\n")]
     with open(path, "w", encoding="utf-8") as f:
         f.writelines(lines)
-    return {json.loads(line)["id"] for line in lines}
+    rows = [json.loads(line) for line in lines]
+    if model and (other := {r["model"] for r in rows} - {model}):
+        sys.exit(f"{path} holds {', '.join(sorted(other))} transcripts, not {model}; write {model} to a fresh file")
+    return {r["id"] for r in rows}
 
 
 def failed(e):

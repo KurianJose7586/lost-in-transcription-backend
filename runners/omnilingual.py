@@ -24,6 +24,7 @@ bfloat16's WER on M0 clips before a round uses them (README, "Omnilingual in flo
 
 import argparse
 import json
+import time
 
 import torch
 from omnilingual_asr.models.inference.pipeline import ASRInferencePipeline
@@ -56,7 +57,7 @@ def main():
     a = p.parse_args()
     model = a.model if a.dtype == "bfloat16" else f"{a.model}-{a.dtype}"
 
-    done = finished(a.out)
+    done = finished(a.out, model)
     with open(a.manifest, encoding="utf-8") as f:
         rows = [r for r in map(json.loads, f) if r["id"] not in done]
     todo = [r for r in rows if r["language"] in OMNILINGUAL]
@@ -65,10 +66,12 @@ def main():
     dump = lambda lines: out.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in lines)
     with open(a.out, "a", encoding="utf-8") as out:
         dump({"id": r["id"], "model": model, "hyp": None} for r in rows if r["language"] not in OMNILINGUAL)
+        start = time.time()
         for i in range(0, len(todo), CHUNK):
             dump(transcribe(pipeline, todo[i : i + CHUNK], model, a.batch))
             out.flush()
-            print(f"omnilingual: {min(i + CHUNK, len(todo))}/{len(todo)}", flush=True)
+            n = min(i + CHUNK, len(todo))
+            print(f"omnilingual: {n}/{len(todo)}, {(time.time() - start) / n:.1f} s a clip", flush=True)
 
 
 if __name__ == "__main__":

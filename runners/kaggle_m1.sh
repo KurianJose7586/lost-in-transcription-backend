@@ -7,8 +7,11 @@
 # M1 is about 50 hours of audio, more than one 12-hour Kaggle run, so it runs as a chain:
 # 1. A notebook with one cell, set up as in runners/kaggle_bench.sh (GPU T4 x2, internet,
 #    HF_TOKEN secret, Vaani-transcription-part's terms accepted), ending with:
-#      !cd ost-in-translation-backend && git pull -q && bash runners/kaggle_m1.sh
-#    (or `LANGS='*' bash runners/kaggle_m1.sh` once Hindi is done).
+#      !cd lost-in-transcription-backend && git pull -q && bash runners/kaggle_m1.sh
+#    (or `LANGS='*' bash runners/kaggle_m1.sh` once Hindi is done). If runners/kaggle_fp16.sh
+#    shows float16 transcribes like bfloat16, start the chain with `OMNI_DTYPE=float16 bash
+#    runners/kaggle_m1.sh` and keep it in every run: Omnilingual refuses to add one dtype's
+#    transcripts to a file holding the other's.
 # 2. Save Version > Save & Run All. The models stop after HOURS (default 10), so the run ends
 #    and Kaggle saves its output before the 12-hour limit.
 # 3. For the next run, Add Input > the previous version's output, then Save & Run All again.
@@ -42,7 +45,7 @@ if [ -s $M ]; then
 
 left() { n=$(( END - $(date +%s) )); echo $(( n > 1 ? n : 1 )); }  # timeout 0 would mean no limit
 whisper() { CUDA_VISIBLE_DEVICES=$1 timeout "$(left)" uv run runners/whisper.py $M $D/whisper.jsonl --device cuda || echo "whisper stopped"; }
-omni() { CUDA_VISIBLE_DEVICES=$1 timeout "$(left)" uv run runners/omnilingual.py $M $D/omnilingual.jsonl --model omniASR_LLM_3B_v2 || echo "omnilingual stopped"; }
+omni() { CUDA_VISIBLE_DEVICES=$1 timeout "$(left)" uv run runners/omnilingual.py $M $D/omnilingual.jsonl --model omniASR_LLM_3B_v2 --dtype ${OMNI_DTYPE:-bfloat16} || echo "omnilingual stopped"; }
 (timeout "$(left)" nice -n 19 uv run runners/indicconformer.py $M $D/indicconformer.jsonl || echo "indicconformer stopped") &
 gpus=$(nvidia-smi -L 2>/dev/null | wc -l)
 if [ "$gpus" -ge 2 ]; then

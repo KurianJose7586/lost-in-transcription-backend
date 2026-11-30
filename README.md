@@ -1,6 +1,6 @@
 # Lost in Transcription: backend
 
-Evaluation, data and (later) training code for [Lost in Transcription](https://github.com/KurianJose7586/lost-in-translation-frontend), a district-by-district map of where open speech recognition fails in India.
+Evaluation, data and (later) training code for [Lost in Transcription](https://github.com/KurianJose7586/lost-in-transcription), a district-by-district map of where open speech recognition fails in India.
 
 ## What's here
 
@@ -20,6 +20,7 @@ Evaluation, data and (later) training code for [Lost in Transcription](https://g
 | `runners/kaggle_m0.sh` | Runs M0 end to end on a Kaggle GPU: fetch audio, three baselines, score |
 | `runners/kaggle_m1.sh` | Runs M1 on Kaggle, Hindi first, as a chain of 10-hour runs, each continuing from the last one's transcripts and fetching only the audio still needed; instructions at its top |
 | `runners/kaggle_bench.sh` | The same for Vaani-Benchmark-V1.0's Hindi set; then `uv run python data/benchmark.py score runs/bench/manifest.jsonl runs/bench/*.jsonl --m0 results/m0 --retest ../frontend/data/baseline.json` compares it with M0 |
+| `runners/kaggle_fp16.sh` | Checks Omnilingual in float16 against its published bfloat16 transcripts on 100 M0 clips, using `runners/compare.py` |
 | `audit/` | The M0 listening audit: picks 30 clips per district, builds a page for checking their transcripts by ear, and scores what the listener sends back |
 | `notes/` | Decisions, results, and `m0_errors.tsv`: 50 errors per M0 model, sorted into the first error taxonomy |
 
@@ -85,15 +86,13 @@ uv run --group data python data/m1.py slice Hindi -o data/manifests/m1_hindi.jso
 
 ## Omnilingual in float16
 
-M0 and the benchmark ran Omnilingual in bfloat16, which a T4 doesn't support natively (7–12 s a clip; M1 would need 55–95 T4-hours). Before M1 uses float16, check it gives the same WER on 100 M0 clips. In a Kaggle notebook set up as in `runners/kaggle_m0.sh`:
+M0 and the benchmark ran Omnilingual in bfloat16, which a T4 doesn't support natively (7–12 s a clip; M1 would need 55–95 T4-hours). Before M1 uses float16, check it gives the same WER on 100 M0 clips, ten from each district. In a Kaggle notebook set up as in `runners/kaggle_m0.sh`, run this interactively; it takes about 20 minutes:
 
 ```sh
-head -100 data/manifests/m0.jsonl > runs/fp16.jsonl
-uv run --group data python data/vaani.py fetch runs/fp16.jsonl runs/fp16
-uv run runners/omnilingual.py runs/fp16/manifest.jsonl runs/fp16/omnilingual.jsonl --dtype float16
+!cd lost-in-transcription-backend && git pull -q && bash runners/kaggle_fp16.sh
 ```
 
-Its transcripts carry the model id `omniASR_LLM_3B_v2-float16`, so they can't mix with bfloat16 ones. Locally, `uv run atlas-eval runs/fp16/manifest.jsonl runs/fp16/omnilingual.jsonl results/m0/omnilingual.jsonl -o runs/fp16/atlas.json` puts both on the same clips; compare their WER, and the log's seconds per clip. If they match, add `--dtype float16` to the `omni` line in `runners/kaggle_m1.sh`, in a fresh output directory.
+It prints the WER of both dtypes on the same clips, how many transcripts are identical, and the seconds per clip. Omnilingual runs alone here, so expect M1, with Whisper and IndicConformer sharing the machine, to be somewhat slower. If the WERs match, run the whole M1 chain with `OMNI_DTYPE=float16 bash runners/kaggle_m1.sh`. float16 transcripts carry the model id `omniASR_LLM_3B_v2-float16`, and the runner stops rather than add them to a file holding bfloat16 ones, so a chain can't mix the two. The benchmark stays in bfloat16 for the same reason. Add the new id to `NAMES` in the site's `app.js` before publishing M1.
 
 ## Rules
 

@@ -10,6 +10,7 @@ Evaluation, data and (later) training code for [Lost in Transcription](https://g
 | `atlas_eval/score.py` | `atlas-eval`: WER and CER per district and language, speaker-bootstrap intervals, shrinkage for map colours, split-half reliability; writes the JSON the site reads, and refuses to compare models on different clips |
 | `runners/` | One script per baseline. Each reads a manifest and writes raw transcripts. `uv run` gives each its own environment. `runners/resume.py` lets a run resume, and lists the clips a chained run still needs audio for |
 | `results/m0/` | M0's raw transcripts, from which `atlas-eval` rebuilds the published round byte for byte |
+| `results/m1/` | M1 Hindi's raw transcripts. `atlas-eval data/manifests/m1_hindi.jsonl results/m1/*.jsonl -o m1.json --round m1` rebuilds the site's `data/m1.json`, and `data/m1_report.py` the numbers in `notes/results.md` |
 | `data/fleurs.py` | Builds a small FLEURS Hindi manifest for smoke tests |
 | `data/vaani.py` | Indexes Vaani's files, cuts a test slice, and fetches the slice's audio. It reads only footers and the row groups it needs, because Vaani is tens of terabytes and the Hub allows 5,000 requests per five minutes |
 | `data/splits.py` | Matches a manifest's clips to Vaani's official train, validation and test split (in `ARTPARK-IISc/Vaani-transcription-part`), and compares each model on train against held-out clips as a contamination check |

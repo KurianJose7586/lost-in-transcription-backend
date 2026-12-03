@@ -3,8 +3,8 @@ models, the draft worst-20 set, and M0 against M1 in the districts both have.
 
     uv run python data/m1_report.py
 
-Reads runs/m1/atlas.json (from atlas-eval), the transcripts in runs/m1/, and the M0 round in
-../frontend/data/baseline.json. The numbers in notes/results.md ("M1 Hindi") come from it.
+Reads the published rounds in ../frontend/data/ (m1.json and M0's baseline.json) and M1's
+transcripts in results/m1/. The numbers in notes/results.md ("M1 Hindi") come from it.
 """
 import json
 import sys
@@ -16,7 +16,7 @@ from atlas_eval.normalize import lenient, normalise
 from atlas_eval.score import align, counts, rank_corr, read_jsonl
 
 sys.stdout.reconfigure(encoding="utf-8")
-A = json.load(open("runs/m1/atlas.json", encoding="utf-8"))
+A = json.load(open("../frontend/data/m1.json", encoding="utf-8"))
 models = A["models"]
 short = {"indicconformer-rnnt": "IndicConformer", "omniASR_LLM_3B_v2-float16": "Omnilingual", "whisper-large-v3": "Whisper"}
 D = [d for d in A["districts"] if "Hindi" in d["results"]]
@@ -26,7 +26,7 @@ state = {d["id"]: d["state"] for d in D}
 
 # Overall WER with a speaker bootstrap
 clips = read_jsonl("data/manifests/m1_hindi.jsonl")
-hyp = {m: {t["id"]: t["hyp"] or "" for t in read_jsonl(f"runs/m1/{f}.jsonl")}
+hyp = {m: {t["id"]: t["hyp"] or "" for t in read_jsonl(f"results/m1/{f}.jsonl")}
        for m, f in zip(models, ["indicconformer", "omnilingual", "whisper"])}
 per = defaultdict(lambda: np.zeros((len(models), 4)))
 for c in clips:

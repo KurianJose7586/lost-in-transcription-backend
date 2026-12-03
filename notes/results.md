@@ -2,6 +2,49 @@
 
 Newest first. Every number here can be rebuilt with `atlas-eval` from the raw transcripts. Those live outside git, in `runs/`, until a round is frozen.
 
+## M1 Hindi, 3 Dec 2026: three baselines in 93 districts
+
+**Setup.** The draft Hindi test set, `data/manifests/m1_hindi.jsonl` (SHA-256 `fa2e2bf0cd3e1efc0be9adab3cdd65d2e548fea2258bfa18605fe35d4b635b55`; not frozen yet):
+- 13,877 clips from 3,936 speakers in 93 districts, 257,298 reference words.
+- 103–153 clips per district (median 152), from at least 26 speakers (median 42).
+
+It ran in two saved Kaggle runs (`runners/kaggle_m1.sh` with `OMNI_DTYPE=float16`), on 30 Nov and 2 Dec. The second run did only Whisper's last 2,029 clips and left the first run's 11,848 lines unchanged. `atlas-eval` rebuilds Kaggle's `atlas.json` exactly on Windows; only the line endings differ. The figures below come from `data/m1_report.py`, and the test-retest from `data/benchmark.py score … --retest runs/m1/atlas.json`. The transcripts are in `runs/m1/`, outside git.
+
+Intervals are 95%, from 1,000 speaker resamples.
+
+| Model | WER | Lenient |
+|---|---|---|
+| IndicConformer | 17.9% (17.6–18.3) | 13.0% |
+| Omnilingual 3B (float16) | 23.6% (23.1–24.0) | 18.5% |
+| Whisper-large-v3 | 31.2% (30.7–31.8) | 26.4% |
+
+**Findings:**
+
+- **IndicConformer is the best model in all 93 districts.** The benchmark check suggests Vaani in its training data flatters it by about a point, which doesn't change the order.
+- **Districts differ a great deal, and the models agree on which are hard.**
+  - IndicConformer ranges from 9.7% (8.1–11.4) in Saharanpur to 30.2% (24.5–36.0) in Tehri Garhwal, 3.1 times as much. The intervals of 73 of the 93 districts lie wholly above Saharanpur's. The middle half of districts falls between 13.9% and 19.9%.
+  - Omnilingual ranges 2.8-fold and Whisper 2.5-fold, with the same worst district.
+  - M0's gate criterion (worst at least 1.5 times best, intervals apart) passes easily for every model. The listening audit is still to come.
+  - The models' district WERs have rank correlations of 0.92–0.94 with each other. Split-half reliability is 0.87–0.88, against 0.45–0.49 on the benchmark.
+- **The hardest districts form recognisable groups:**
+  - the Uttarakhand hills (Tehri Garhwal, Uttarkashi, about 30%)
+  - Bhojpuri-speaking eastern Uttar Pradesh (Ghazipur, Gorakhpur, Varanasi, Deoria)
+  - Chhattisgarh (Jashpur, Bilaspur, Sarguja, Sukma, Kabirdham)
+  - Marwari-speaking Rajasthan (Churu, Nagaur)
+  - Hindi recorded in Maharashtra and Andhra Pradesh (Sindhudurg, Solapur, Pune, Dhule; Chittoor, Anantpur)
+
+  The easiest are Saharanpur, Bhopal, Ranchi, Dhar and Deoghar, at 10–11%.
+- **Outside the Hindi belt is no harder.** For IndicConformer, the median district WER is 15.8% across the 22 districts outside the belt and 16.9% across the 71 inside it. The other two models point the same way.
+- **Caveat: the ranking only partly reproduces on independent recordings of the same districts.**
+  - Against the benchmark, over the 73 districts both sets have, the rank correlation is 0.38 for IndicConformer and 0.40 for Whisper. Omnilingual isn't compared: the benchmark's run is in bfloat16 and covers 3,264 segments only.
+  - Both sets are noisy, so a perfect match isn't expected. With full-set reliabilities of about 0.93 (M1) and 0.62–0.66 (benchmark, by Spearman–Brown from the split-half values), the correlation would be about 0.76–0.78 if both measured the same thing. The observed correlation is about half that.
+  - M0 against M1 in their ten shared districts gives 0.20, 0.58 and 0.77 for IndicConformer, Whisper and Omnilingual. That is too few districts to read much into.
+  - So part of what makes a district hard in M1 belongs to this set, not to how people there speak: its recordings, its transcribers or its transcription batches. The models' agreement can't tell these apart, because all three are scored against the same references.
+  - The listening audit, and which vendor transcribed each district (asked of the Vaani team), now decide how the map is described. If vendors can be identified, they go into the mixed-effects model as planned.
+- **Draft worst-20 set.** The plan defines it as the 20 districts where the best open model does worst. IndicConformer is best everywhere, so these are its 20 worst:
+  - Tehri Garhwal, Uttarkashi, Chittoor, Churu, Sindhudurg, Jashpur, Ghazipur, Nagaur, Gorakhpur, Bilaspur, Varanasi, Sarguja, Solapur, Sahebganj, Pune, Sukma, Dhule, Anantpur, Deoria, Kabirdham.
+  - They range from 30.2% down to 20.1%, and most intervals are about ±4 points wide, so the districts near the cut could swap with the next few. Not frozen.
+
 ## Omnilingual in float16, 30 Nov 2026
 
 **Setup.** `runners/kaggle_fp16.sh` on a Kaggle T4: Omnilingual LLM 3B v2 in float16 on 100 M0 clips, the first ten of each district (2,177 reference words). `runners/compare.py` scored the clips against M0's bfloat16 transcripts (`results/m0/omnilingual.jsonl`). The float16 transcripts are in `runs/fp16/omnilingual.jsonl`, outside git.

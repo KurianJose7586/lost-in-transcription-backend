@@ -7,10 +7,10 @@ Evaluation, data and (later) training code for [Lost in Transcription](https://g
 | Path | What it does |
 |---|---|
 | `atlas_eval/normalize.py` | Text normaliser used on references and hypotheses before scoring. The rules are in its docstring, with test pairs in `tests/normalize_pairs.tsv` |
-| `atlas_eval/score.py` | `atlas-eval`: WER and CER per district and language, speaker-bootstrap intervals, shrinkage for map colours, split-half reliability; writes the JSON the site reads, and refuses to compare models on different clips |
+| `atlas_eval/score.py` | `atlas-eval`: WER and CER per district and language (not counting words a model writes where the reference says `[unintelligible]`), speaker-bootstrap intervals, shrinkage for map colours, split-half reliability; writes the JSON the site reads, and refuses to compare models on different clips |
 | `runners/` | One script per baseline. Each reads a manifest and writes raw transcripts. `uv run` gives each its own environment. `runners/resume.py` lets a run resume, and lists the clips a chained run still needs audio for |
 | `results/m0/` | M0's raw transcripts, from which `atlas-eval` rebuilds the published round byte for byte |
-| `results/m1/` | M1 Hindi's raw transcripts. `atlas-eval data/manifests/m1_hindi.jsonl results/m1/*.jsonl -o m1.json --round m1` rebuilds the site's `data/m1.json`, and `data/m1_report.py` the numbers in `notes/results.md` |
+| `results/m1/` | M1's raw transcripts, all 30 languages. `cat data/manifests/m1_*.jsonl > runs/m1/clips_all.jsonl`, then `atlas-eval runs/m1/clips_all.jsonl results/m1/*.jsonl -o m1.json --round m1`, rebuilds the site's `data/m1.json`, and `data/m1_report.py` the numbers in `notes/results.md` |
 | `data/fleurs.py` | Builds a small FLEURS Hindi manifest for smoke tests |
 | `data/vaani.py` | Indexes Vaani's files, cuts a test slice, and fetches the slice's audio. It reads only footers and the row groups it needs, because Vaani is tens of terabytes and the Hub allows 5,000 requests per five minutes |
 | `data/splits.py` | Matches a manifest's clips to Vaani's official train, validation and test split (in `ARTPARK-IISc/Vaani-transcription-part`), and compares each model on train against held-out clips as a contamination check |
@@ -22,7 +22,7 @@ Evaluation, data and (later) training code for [Lost in Transcription](https://g
 | `runners/kaggle_m1.sh` | Runs M1 on Kaggle, Hindi first, as a chain of 10-hour runs, each continuing from the last one's transcripts and fetching only the audio still needed; instructions at its top |
 | `runners/kaggle_bench.sh` | The same for Vaani-Benchmark-V1.0's Hindi set; then `uv run python data/benchmark.py score runs/bench/manifest.jsonl runs/bench/*.jsonl --m0 results/m0 --retest ../frontend/data/baseline.json` compares it with M0 |
 | `runners/kaggle_fp16.sh` | Checks Omnilingual in float16 against its published bfloat16 transcripts on 100 M0 clips, using `runners/compare.py` |
-| `audit/` | The M0 listening audit: picks 30 clips per district, builds a page for checking their transcripts by ear, and scores what the listener sends back |
+| `audit/` | The listening audits (M0, and M1's worst and easiest districts): picks the clips, builds a page for checking their transcripts by ear, and scores what the listener sends back |
 | `notes/` | Decisions, results, and `m0_errors.tsv`: 50 errors per M0 model, sorted into the first error taxonomy |
 
 ## Formats
@@ -62,16 +62,29 @@ Checks whether a district's high WER comes from its speakers or from its transcr
 
 ```sh
 uv run --group data python data/vaani.py fetch data/manifests/m0_audit.jsonl runs/audit   # ~3.5 GB read, ~75 MB kept
-uv run python audit/audit.py page                                                         # runs/audit/index.html
+uv run python audit/audit.py page m0                                                      # runs/audit/index.html
 ```
 
 Zip `runs/audit/index.html` with `runs/audit/audio/` (not `manifest.jsonl`, which says which clips are suspects) and send it to a Hindi-speaking listener, who opens `index.html` in a browser and sends back `m0_audit_results.jsonl`. Answers are kept in their browser between sessions. Then:
 
 ```sh
-uv run python audit/audit.py score m0_audit_results.jsonl   # reference WER per district, and each model's WER corrected for it
+uv run python audit/audit.py score m0 m0_audit_results.jsonl   # reference WER per district, and each model's WER corrected for it
 ```
 
 Better, use two listeners and have both do the same district's 30 clips, splitting the rest. `audit.py agree a.jsonl b.jsonl` then says how far two careful listeners differ, which is the floor under any district's reference WER. Concatenate their files for `score`, keeping one listener's answers for the shared district.
+
+## M1 listening audit
+
+Asks the same question where it matters most: are the draft worst-20 districts hard because of their speech or because of their transcripts? `data/manifests/audit_m1.jsonl` holds 15 clips from each of the 20 districts where the best model does worst and the 10 where it does best (450 clips, 50 minutes), drawn the same way as M0's: up to half suspects, the rest at random. Each clip's `group` says which end it is from; the page doesn't show it. The file isn't named `m1_*.jsonl`, because `kaggle_m1.sh` reads every file named that way as a test set.
+
+```sh
+uv run python audit/audit.py pick m1                                                     # rebuilds the sample from results/m1
+uv run --group data python data/vaani.py fetch data/manifests/audit_m1.jsonl runs/audit_m1
+uv run python audit/audit.py page m1                                                     # runs/audit_m1/index.html
+uv run python audit/audit.py score m1 m1_audit_results.jsonl
+```
+
+`score m1` ends with each group's mean reference WER, and each model's mean WER before and after correcting for it. If correction closes most of the gap between the two groups, the hard districts' errors are in their transcripts. The M1 page keeps its answers apart from the M0 page's, so one listener can do both in the same browser.
 
 ## M1 test sets
 
@@ -93,7 +106,7 @@ M0 and the benchmark ran Omnilingual in bfloat16, which a T4 doesn't support nat
 !cd lost-in-transcription-backend && git pull -q && bash runners/kaggle_fp16.sh
 ```
 
-It prints the WER of both dtypes on the same clips, how many transcripts are identical, and the seconds per clip. Omnilingual runs alone here, so expect M1, with Whisper and IndicConformer sharing the machine, to be somewhat slower. If the WERs match, run the whole M1 chain with `OMNI_DTYPE=float16 bash runners/kaggle_m1.sh`. float16 transcripts carry the model id `omniASR_LLM_3B_v2-float16`, and the runner stops rather than add them to a file holding bfloat16 ones, so a chain can't mix the two. The benchmark stays in bfloat16 for the same reason. Add the new id to `NAMES` in the site's `app.js` before publishing M1.
+It prints the WER of both dtypes on the same clips, how many transcripts are identical, and the seconds per clip. Omnilingual runs alone here, so expect M1, with Whisper and IndicConformer sharing the machine, to be somewhat slower. If the WERs match, run the whole M1 chain with `OMNI_DTYPE=float16 bash runners/kaggle_m1.sh`. float16 transcripts carry the model id `omniASR_LLM_3B_v2-float16`, and the runner stops rather than add them to a file holding bfloat16 ones, so a chain can't mix the two. The benchmark stays in bfloat16 for the same reason.
 
 ## Rules
 

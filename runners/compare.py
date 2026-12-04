@@ -8,7 +8,7 @@ runners/kaggle_fp16.sh uses it to check Omnilingual in float16 against bfloat16.
 import sys
 
 from atlas_eval.normalize import normalise
-from atlas_eval.score import align, counts, read_jsonl
+from atlas_eval.score import align, counts, read_jsonl, strip_unheard
 
 
 def compare(clips, a, b):
@@ -19,7 +19,7 @@ def compare(clips, a, b):
         sys.exit(f"{a} and {b} have no clips in common")
     wers = []
     for h in hyps:
-        errors, words = map(sum, zip(*(counts(align(normalise(c["text"]), normalise(h[c["id"]]))) for c in clips)))
+        errors, words = map(sum, zip(*(counts(align(normalise(c["text"]), strip_unheard(c["text"], h[c["id"]]))) for c in clips)))
         wers.append(errors / words)
     same = sum(hyps[0][c["id"]] == hyps[1][c["id"]] for c in clips)
     return *wers, same, len(clips)

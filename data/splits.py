@@ -99,7 +99,7 @@ def compare(manifest, splits, transcripts):
     import numpy as np
 
     from atlas_eval.normalize import lenient, normalise
-    from atlas_eval.score import BOOTSTRAP, align, counts, read_jsonl
+    from atlas_eval.score import BOOTSTRAP, align, counts, read_jsonl, strip_unheard
 
     train = {r["id"]: r["split"] == "train" for r in read_jsonl(splits) if r["split"] in ("train", "validation", "test")}
     hyps = defaultdict(dict)
@@ -114,8 +114,8 @@ def compare(manifest, splits, transcripts):
             continue
         clips[train[c["id"]]] += 1
         for k, m in enumerate(models):
-            h = hyps[m][c["id"]]
-            per[train[c["id"]], c["speaker"]][k] += [*counts(align(normalise(c["text"]), normalise(h))),
+            h = strip_unheard(c["text"], hyps[m][c["id"]])
+            per[train[c["id"]], c["speaker"]][k] += [*counts(align(normalise(c["text"]), h)),
                                                      *counts(align(lenient(c["text"]), lenient(h)))]
     rng = np.random.default_rng(0)
     sides = {}

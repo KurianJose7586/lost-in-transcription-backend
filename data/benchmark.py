@@ -41,7 +41,7 @@ import numpy as np
 from jiwer import process_words
 
 from atlas_eval.normalize import lenient, normalise
-from atlas_eval.score import BOOTSTRAP, align, counts, rank_corr, read_jsonl, reliability, spaced
+from atlas_eval.score import BOOTSTRAP, align, counts, rank_corr, read_jsonl, reliability, spaced, strip_unheard
 
 REPO = "ARTPARK-IISc/Vaani-Benchmark-V1.0"
 M0 = Path(__file__).parent / "manifests/m0.jsonl"
@@ -127,8 +127,9 @@ def transcripts(paths):
 
 def clip_counts(clips, hyps, models):
     """clips × models × [errors, words, lenient errors, lenient words], each against the clip's `text`."""
-    return np.array([[[*counts(align(normalise(c["text"]), normalise(hyps[m][c["id"]]))),
-                       *counts(align(lenient(c["text"]), lenient(hyps[m][c["id"]])))] for m in models] for c in clips])
+    h = lambda c, m: strip_unheard(c["text"], hyps[m][c["id"]])
+    return np.array([[[*counts(align(normalise(c["text"]), h(c, m))),
+                       *counts(align(lenient(c["text"]), lenient(h(c, m))))] for m in models] for c in clips])
 
 
 def group(clips, a, key):
@@ -189,7 +190,7 @@ def score(manifest, paths, m0_dir, retest=None):
     # Transcriber disagreement per district is transcription 2 scored against transcription 3. Scoring 2 and 3
     # against 1 would share transcription 1 with the models' WER, so a poor transcription 1 would raise both.
     key = lambda c: (c["state"], c["district"])
-    apart = group(clips, np.array([counts(align(normalise(c["refs"][2]), normalise(c["refs"][1]))) for c in clips]), key)
+    apart = group(clips, np.array([counts(align(normalise(c["refs"][2]), strip_unheard(c["refs"][2], c["refs"][1]))) for c in clips]), key)
     districts = group(clips, a, key)
     three = district_3ref(clips, hyps, models)
     sizes = group(clips, np.ones(len(clips)), key)
@@ -244,17 +245,30 @@ def score(manifest, paths, m0_dir, retest=None):
         with open(retest, encoding="utf-8") as f:
             other = json.load(f)
         slug = lambda d: re.sub(r"[^a-z0-9]+", "-", f"{d[0]}-{d[1]}".lower()).strip("-")
-        theirs = {d["id"]: d["results"].get("Hindi", {}) for d in other["districts"]}
+        theirs = {d["id"]: d["results"]["Hindi"] for d in other["districts"] if "Hindi" in d["results"]}
         both, name = [d for d in order if slug(d) in theirs], other["round"]
         print(f"\n{len(both)} districts are in both round {name} and the benchmark (WER vs transcription 1):\n")
         print(f"| District | {' | '.join(f'{m}: {name}, benchmark' for m in models)} |\n|---|{'---|' * len(models)}")
         for d in both:
             cells = " | ".join(f"{theirs[slug(d)].get(m, {}).get('wer', float('nan')):.1%}, {wer[d][k]:.1%}" for k, m in enumerate(models))
             print(f"| {spaced(d[1])}, {spaced(d[0])} | {cells} |")
+        # A benchmark district with few segments is mostly noise, so show how agreement grows with its size.
+        # Intervals resample districts.
+        rs = np.random.default_rng(3)
         for k, m in enumerate(models):
-            pairs = [(theirs[slug(d)][m]["wer"], wer[d][k]) for d in both if "wer" in theirs[slug(d)].get(m, {})]
-            if len(pairs) >= 5:
-                print(f"Test-retest rank correlation, {m}: {rank_corr(*zip(*pairs)):.2f} over {len(pairs)} districts")
+            print(f"\nTest-retest rank correlation, {m}, by the benchmark's segments per district:\n")
+            print("| Segments | Districts | Against transcription 1 | Against all three |\n|---|---|---|---|")
+            for least in (0, 20, 30, 40, 50):
+                ds = [d for d in both if sizes[d] >= least and "wer" in theirs[slug(d)].get(m, {})]
+                if len(ds) >= 5:
+                    pairs = np.array([(theirs[slug(d)][m]["wer"], wer[d][k], three[d][k]) for d in ds])
+                    boot = [rank_corr(*pairs[rs.integers(0, len(ds), len(ds))][:, :2].T) for _ in range(BOOTSTRAP)]
+                    lo, hi = np.percentile(boot, [2.5, 97.5])
+                    print(f"| {least}+ | {len(ds)} | {rank_corr(pairs[:, 0], pairs[:, 1]):.2f} ({lo:.2f}–{hi:.2f}) "
+                          f"| {rank_corr(pairs[:, 0], pairs[:, 2]):.2f} |")
+            ours = [theirs[slug(d)][m]["wer"] for d in both if "wer" in theirs[slug(d)].get(m, {})]
+            print(f"Against the benchmark's transcriber disagreement: "
+                  f"{rank_corr(ours, [disagree[d] for d in both if 'wer' in theirs[slug(d)].get(m, {})]):.2f}")
 
 
 def main():

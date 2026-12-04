@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from atlas_eval.score import align, build, main, reliability
+from atlas_eval.score import align, build, main, reliability, strip_unheard
 
 
 def clip(i, district, speaker, text, language="Hindi"):
@@ -14,6 +14,19 @@ def test_align():
     assert align("a b c d", "a x c") == [["C", "a", "a"], ["S", "b", "x"], ["C", "c", "c"], ["D", "d", None]]
     assert align("a b", "a b c") == [["C", "a", "a"], ["C", "b", "b"], ["I", None, "c"]]
     assert align("a b", "") == [["D", "a", None], ["D", "b", None]]
+
+
+def test_strip_unheard():
+    assert strip_unheard("मैं [unintelligible] घर गया", "मैं कल घर गया।") == "मैं घर गया"
+    assert strip_unheard("[Inaudible] घर गया", "वो वहाँ घर गई") == "घर गई"  # other errors still count
+    assert strip_unheard("मैं घर [unintelligible]", "मैं घर गया") == "मैं घर"
+    assert strip_unheard("मैं घर गया", "मैं कल घर गया") == "मैं कल घर गया"  # no tag: the insertion counts
+    assert strip_unheard("मैं [unintelligible] घर गया", "कल मैं घर गया") == "कल मैं घर गया"  # not where the tag is
+    assert strip_unheard("[unintelligible]", "कुछ") == ""
+    # The neighbour घर is wrong too, so the extra word may align on either side of it; it goes either way,
+    # and the substitution stays.
+    assert len(strip_unheard("मैं घर [unintelligible] गया", "मैं कल परसों गया").split()) == 3
+    assert strip_unheard("मैं घर [unintelligible] गया", "मैं कल घर परसों गया") == "मैं कल घर गया"  # घर is right, so कल counts
 
 
 def test_build():

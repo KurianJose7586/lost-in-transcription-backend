@@ -33,7 +33,8 @@ END=$(( $(date +%s) + ${HOURS:-10} * 3600 ))
 mkdir -p $D
 cat data/manifests/m1_${LANGS:-hindi}.jsonl > $D/clips.jsonl || exit 1
 for name in whisper omnilingual indicconformer; do
-  f=$(find /kaggle/input -path "*/$D/$name.jsonl" 2>/dev/null | head -1)
+  # the longest, so an older version attached by mistake can't win
+  f=$(find /kaggle/input -path "*/$D/$name.jsonl" -exec wc -l {} + 2>/dev/null | grep -v ' total$' | sort -n | tail -1 | awk '{print $2}')
   [ -n "$f" ] && [ ! -f $D/$name.jsonl ] && cp "$f" $D/ && echo "resuming from $f"
 done
 uv run python runners/resume.py $D/clips.jsonl $D > $D/todo.jsonl

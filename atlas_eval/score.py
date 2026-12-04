@@ -10,7 +10,9 @@ independent; each district, language and model has its own seed, so adding a dis
 never moves another's interval. `wer_pooled` shrinks each district toward its
 language's mean so a small district can't swing the map colours; tables show the raw
 `wer`. `wer_lenient` scores the same clips with `normalize.lenient`, which forgives
-spelling-only differences, using the same speaker resamples for its interval.
+spelling-only differences, using the same speaker resamples for its interval. Words a
+model writes where the reference marks speech [unintelligible] or [inaudible] aren't
+counted (`strip_unheard`).
 
 Every model must have a transcript for every clip, or models would be compared on
 different clips; `--allow-partial` writes a progress round anyway, marked "partial".
@@ -56,6 +58,32 @@ def align(ref, hyp):
         else:
             rows += [["C" if c.type == "equal" else "S", a, b] for a, b in zip(rs, hs)]
     return rows
+
+
+UNHEARD = re.compile(r"\[(?:unintelligible|inaudible)\]", re.I)
+
+
+def strip_unheard(text, hyp):
+    """normalise(hyp), less the words it inserts where the reference TEXT has [unintelligible]
+    or [inaudible]: someone spoke there but the transcriber couldn't make it out, so what a
+    model writes there can't be scored. "There" is the run of errors around the tag, up to the
+    nearest word the model got right on each side, because when a neighbouring word is also
+    wrong the alignment may put the extra words on either side of it. Substitutions and
+    deletions still count, as does every error elsewhere in the clip."""
+    hyp = normalise(hyp or "")
+    gaps = {len(normalise(text[: m.start()]).split()) for m in UNHEARD.finditer(text)}  # reference words before each tag
+    if not gaps:
+        return hyp
+    keep, run, start, r = [], [], 0, 0
+    for op, _, w in align(normalise(text), hyp) + [["C", None, None]]:  # a last C closes the last run
+        if op != "C":
+            run.append((op, w))
+            r += op != "I"
+            continue
+        at_tag = any(start <= g <= r for g in gaps)  # the run spans the gaps between reference words start-1 and r
+        keep += [x for o, x in run if o == "S" or (o == "I" and not at_tag)] + [w]
+        run, start, r = [], r + 1, r + 1
+    return " ".join(keep[:-1])
 
 
 def char_errors(ref, hyp):
@@ -189,11 +217,11 @@ def build(clips, hyps, round_name="baseline"):
                 for i in ids:
                     if i not in h or h[i] is None or not refs[i]:
                         continue
-                    hyp = normalise(h[i])
+                    hyp = strip_unheard(clips[i]["text"], h[i])
                     rows = aligned[i][model] = align(refs[i], hyp)
                     e, n = counts(rows)
                     clip_wer[i].append(e / n)
-                    loose = counts(align(loose_refs[i], lenient(h[i])))
+                    loose = counts(align(loose_refs[i], lenient(hyp)))
                     scored.append((clips[i]["speaker"], e, n, *loose, char_errors(refs[i], hyp), len(refs[i])))
                 if scored:
                     results[model] = district_stats(scored, seed(did, lang, model))

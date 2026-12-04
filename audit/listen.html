@@ -50,7 +50,7 @@
 <script id="data" type="application/json">__CLIPS__</script>
 <script>
 const clips = JSON.parse(document.getElementById("data").textContent);
-const KEY = "lit-audit-m0";
+const KEY = "lit-audit-__ROUND__";
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
 const store = () => {
@@ -119,7 +119,7 @@ tally();
 
 document.getElementById("export").addEventListener("click", () => {
   const lines = clips.filter((c) => saved[c.id]).map((c) => JSON.stringify({ id: c.id, heard: saved[c.id].text, unclear: saved[c.id].unclear, reference: c.ref }));
-  const a = h("a", { href: URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "application/json" })), download: "m0_audit_results.jsonl" });
+  const a = h("a", { href: URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "application/json" })), download: "__ROUND___audit_results.jsonl" });
   a.click();
 });
 </script>

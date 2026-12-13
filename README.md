@@ -62,16 +62,16 @@ Checks whether a district's high WER comes from its speakers or from its transcr
 
 ```sh
 uv run --group data python data/vaani.py fetch data/manifests/m0_audit.jsonl runs/audit   # ~3.5 GB read, ~75 MB kept
-uv run python audit/audit.py page m0                                                      # runs/audit/index.html
+uv run python audit/audit.py page m0                                                      # runs/audit/listener.zip
 ```
 
-Zip `runs/audit/index.html` with `runs/audit/audio/` (not `manifest.jsonl`, which says which clips are suspects) and send it to a Hindi-speaking listener, who opens `index.html` in a browser and sends back `m0_audit_results.jsonl`. Answers are kept in their browser between sessions. Then:
+`page` builds a blind page: the clips in one random order, with no district names and numbered audio files, so a listener who knows which districts are hard can't treat them differently. It writes the page as a folder (open its `index.html` to do the audit yourself) and zips it as `listener.zip` to send, without `manifest.jsonl`, which says which clips are suspects. The listener unzips it, opens `index.html` in a browser, and sends back `m0_audit_results.jsonl`. Answers are kept in their browser between sessions. Then:
 
 ```sh
 uv run python audit/audit.py score m0 m0_audit_results.jsonl   # reference WER per district, and each model's WER corrected for it
 ```
 
-Better, use two listeners and have both do the same district's 30 clips, splitting the rest. `audit.py agree a.jsonl b.jsonl` then says how far two careful listeners differ, which is the floor under any district's reference WER. Concatenate their files for `score`, keeping one listener's answers for the shared district.
+Better, have a second listener redo a district or two: `page m0 Patna` writes `check.zip`, holding only those districts' clips, and its page keeps its answers apart from the full page's. `audit.py agree a.jsonl b.jsonl` then says how far two careful listeners differ, which is the floor under any district's reference WER.
 
 ## M1 listening audit
 
@@ -80,11 +80,13 @@ Asks the same question where it matters most: are the draft worst-20 districts h
 ```sh
 uv run python audit/audit.py pick m1                                                     # rebuilds the sample from results/m1
 uv run --group data python data/vaani.py fetch data/manifests/audit_m1.jsonl runs/audit_m1
-uv run python audit/audit.py page m1                                                     # runs/audit_m1/index.html
+uv run python audit/audit.py page m1                                                     # runs/audit_m1/listener.zip
+uv run python audit/audit.py page m1 "Tehri Garhwal" Saharanpur                          # runs/audit_m1/check.zip
 uv run python audit/audit.py score m1 m1_audit_results.jsonl
+uv run python audit/audit.py agree m1_audit_results.jsonl m1-check_audit_results.jsonl
 ```
 
-`score m1` ends with each group's mean reference WER, and each model's mean WER before and after correcting for it. If correction closes most of the gap between the two groups, the hard districts' errors are in their transcripts. The M1 page keeps its answers apart from the M0 page's, so one listener can do both in the same browser.
+`score m1` ends with each group's mean reference WER, and each model's mean WER before and after correcting for it. If correction closes most of the gap between the two groups, the hard districts' errors are in their transcripts. The M1 page keeps its answers apart from the M0 page's, so one listener can do both in the same browser. `check.zip` is for a second listener on the hardest and easiest districts, 30 clips: if the two agree closely there, one listener's pass over all 450 clips can stand.
 
 ## M1 test sets
 

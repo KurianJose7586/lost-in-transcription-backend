@@ -1,15 +1,15 @@
 """Listening audit: are a district's errors in its speech or in its transcripts?
 
     uv run python audit/audit.py pick m1   # data/manifests/audit_m1.jsonl
-    uv run python audit/audit.py page m1   # runs/audit_m1/index.html, once the audio is in runs/audit_m1/audio
+    uv run python audit/audit.py page m1   # runs/audit_m1/listener.zip, once the audio is in runs/audit_m1/audio
+    uv run python audit/audit.py page m1 "Tehri Garhwal" Saharanpur   # check.zip: those districts only
     uv run python audit/audit.py score m1 RESULTS.jsonl   # the file the listener sends back
     uv run python audit/audit.py agree A.jsonl B.jsonl    # two listeners on the same clips
 
 A round is m0 (all ten M0 districts, 30 clips each) or m1 (15 clips from each of the
 draft worst-20 districts, where the best model does worst, and from the 10 where it
-does best, so the two ends can be compared). Use two listeners and give both the same
-district, so the audit also says how far two careful listeners differ; the other
-districts can be split between them.
+does best, so the two ends can be compared). Have a second listener redo a few
+districts (check.zip), so the audit also says how far two careful listeners differ.
 
 Up to half of each district's clips are suspects: somewhere in the clip, all three
 models wrote the same word in place of a reference word (or all dropped it), after
@@ -17,8 +17,8 @@ lenient normalisation. The rest are drawn at random from the district's other cl
 Each row keeps its stratum and the stratum's size, so a reference error rate found
 in the sample can be weighted back to the whole district.
 
-The page is one self-contained HTML file next to the audio folder: zip the folder,
-send it to a listener, and they open index.html in a browser. No server needed.
+The page is one self-contained HTML file next to its audio folder: send the zip, and
+the listener unzips it and opens index.html in a browser. No server needed.
 
 `score` treats what the listener heard as the truth. Per district it prints the
 reference WER (Vaani's transcript scored against the listener's) and the share
@@ -33,6 +33,7 @@ redraw clips within each stratum. Clips marked "Can't tell" are left out.
 
 import json
 import random
+import shutil
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -105,30 +106,47 @@ def pick(rnd):
     print(f"{len(rows)} clips -> {path}")
 
 
-def page(rnd):
+def page(rnd, *districts):
+    """Build the listening page as a folder, and zip it to send as is.
+
+    The page is blind: one random order across districts, no district names, and numbered
+    audio files (Vaani's names can hold the district), so a listener who knows which
+    districts are hard can't treat them differently. With no districts it holds every
+    audited clip (listener.zip). Given district names as on the site, it holds only theirs
+    (check.zip), for a second listener: `agree` compares the two on those clips. The check
+    page keeps its answers apart from the full page's, even in the same browser.
+    """
     R = ROUNDS[rnd]
     H, OUT = hyps(R), ROOT / R["out"]
-    audio = {p.stem: p.name for p in (OUT / "audio").glob("*") if p.suffix != ".part"}
-    rows = read_jsonl(ROOT / R["audit"])
+    audio = {p.stem: p for p in (OUT / "audio").glob("*") if p.suffix != ".part"}
+    rows = [r for r in read_jsonl(ROOT / R["audit"]) if not districts or spaced(r["district"]) in districts]
+    unknown = set(districts) - {spaced(r["district"]) for r in rows}
+    if unknown:
+        sys.exit(f"Not in the audit: {', '.join(sorted(unknown))}")
     missing = [r["id"] for r in rows if r["id"] not in audio]
     if missing:
         sys.exit(f"{len(missing)} clips have no audio in {OUT / 'audio'}, e.g. {missing[0]}")
-    random.Random(1).shuffle(rows)  # listeners shouldn't be able to tell suspects from the rest
-    rows.sort(key=lambda r: r["district"])  # stable: shuffled within each district
+    random.Random(1).shuffle(rows)  # so neither districts nor suspects come in runs
+    key = f"{rnd}-check" if districts else rnd
+    dest = OUT / f"lost-in-transcription-audit-{key}"
+    shutil.rmtree(dest, ignore_errors=True)
+    (dest / "audio").mkdir(parents=True)
     clips = []
-    for r in rows:
+    for n, r in enumerate(rows, 1):
+        src = audio[r["id"]]
+        shutil.copyfile(src, dest / "audio" / f"{n:03}{src.suffix}")
         ref = normalise(r["text"])
-        loose = lenient(r["text"])
-        flagged = disputed(loose, [lenient(H[m][r["id"]]) for m in MODELS])
+        flagged = disputed(lenient(r["text"]), [lenient(H[m][r["id"]]) for m in MODELS])
         clips.append({
-            "id": r["id"], "district": spaced(r["district"]), "state": spaced(r["state"]), "audio": f"audio/{audio[r['id']]}",
+            "id": r["id"], "audio": f"audio/{n:03}{src.suffix}",
             "ref": ref, "disputed": sorted(flagged),  # lenient() keeps normalise()'s word positions
             "models": {name: align(ref, normalise(H[m][r["id"]])) for m, name in MODELS.items()},
         })
     data = json.dumps(clips, ensure_ascii=False).replace("</", "<\\/")
-    html = (Path(__file__).parent / "listen.html").read_text(encoding="utf-8").replace("__ROUND__", rnd).replace("__CLIPS__", data)
-    (OUT / "index.html").write_text(html, encoding="utf-8")
-    print(f"{len(clips)} clips -> {OUT / 'index.html'}")
+    html = (Path(__file__).parent / "listen.html").read_text(encoding="utf-8").replace("__ROUND__", key).replace("__CLIPS__", data)
+    (dest / "index.html").write_text(html, encoding="utf-8")
+    zipped = shutil.make_archive(str(OUT / ("check" if districts else "listener")), "zip", OUT, dest.name)
+    print(f"{len(clips)} clips -> {dest / 'index.html'}, zipped as {zipped}")
 
 
 def estimate(strata, rng):

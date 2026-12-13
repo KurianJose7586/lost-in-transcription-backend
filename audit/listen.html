@@ -41,7 +41,7 @@
 <main>
   <details open>
     <summary>How to do this</summary>
-    <p>Each clip is someone in one district describing a picture in Hindi. Play it, then make the box say exactly what you hear: fix wrong words, delete words that weren't said, add words that were. Keep their dialect and grammar as spoken; don't correct it to standard Hindi. Spelling doesn't matter much.</p>
+    <p>Each clip is someone describing a picture in Hindi, from many districts in a random order. Play it, then make the box say exactly what you hear: fix wrong words, delete words that weren't said, add words that were. Keep their dialect and grammar as spoken; don't correct it to standard Hindi. Spelling doesn't matter much.</p>
     <p>The highlighted words in Vaani's transcript are ones where all three models agreed on something else. The models are often wrong too, so trust your ears, not them.</p>
     <p>Press <strong>Save</strong> when the box is right (even if you changed nothing). Press <strong>Can't tell</strong> if the audio is too unclear to decide. Your answers stay in this browser; press <strong>Download results</strong> now and then, and send the file back when you're done.</p>
   </details>
@@ -87,7 +87,7 @@ function card(c, i, n) {
   const ref = c.ref.split(" ");
   const wrong = new Set(c.disputed); // positions where all three models wrote the same other word, or all dropped it
   section.append(
-    h("div", { class: "meta" }, h("span", {}, `${c.district}, ${i} of ${n}`), status),
+    h("div", { class: "meta" }, h("span", {}, `${i} of ${n}`), status),
     h("audio", { controls: "", preload: "none", src: c.audio }),
     h("p", { lang: "hi" }, h("span", { class: "who" }, "Vaani's transcript"), ref.map((w, p) => [wrong.has(p) ? h("mark", {}, w) : w, " "])),
     h("label", {}, h("span", { class: "who" }, "What you hear"), box),
@@ -107,14 +107,7 @@ function card(c, i, n) {
   return section;
 }
 
-const list = document.getElementById("clips");
-const counts = {};
-for (const c of clips) counts[c.district] = (counts[c.district] ?? 0) + 1;
-let last = null, i = 0;
-for (const c of clips) {
-  if (c.district !== last) { list.append(h("h2", {}, `${c.district}, ${c.state}`)); last = c.district; i = 0; }
-  list.append(card(c, ++i, counts[c.district]));
-}
+document.getElementById("clips").append(...clips.map((c, i) => card(c, i + 1, clips.length)));
 tally();
 
 document.getElementById("export").addEventListener("click", () => {
